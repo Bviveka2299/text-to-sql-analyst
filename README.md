@@ -12,7 +12,7 @@ DuckDB, dbt, Pandera, Python, pytest, sqlglot
 4. `make load`
 
 ## Status
-Week 1: raw data loaded and profiled (see `docs/data-notes.md`). Next: dbt staging models.
+Week 1: raw data loaded and profiled (see `docs/data/data-notes.md`). Next: dbt staging models.
 
 ## Data lineage
 ![Lineage graph](docs/lineage.png)

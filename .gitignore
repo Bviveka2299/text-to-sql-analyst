@@ -6,6 +6,8 @@ __pycache__/
 *.pyc
 .env
 
-dbt_project/target/
-dbt_project/logs/
-dbt_project/dbt_packages/
+transform/target/
+transform/logs/
+transform/dbt_packages/
+
+*.egg-info/

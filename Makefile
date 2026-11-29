@@ -2,15 +2,16 @@
 
 setup:
 	pip install -r requirements.txt
+	pip install -e .
 
 load:
-	python src/load_raw.py
+	python -m ai_platform.ingestion.load_raw
 
 dbt:
-	cd dbt_project && dbt seed --profiles-dir . && dbt run --profiles-dir . && dbt test --profiles-dir .
+	cd transform && dbt seed --profiles-dir . && dbt run --profiles-dir . && dbt test --profiles-dir .
 
 validate:
-	python src/validation/validate_marts.py
+	python -m ai_platform.validation.validate_marts
 
 test:
 	pytest
