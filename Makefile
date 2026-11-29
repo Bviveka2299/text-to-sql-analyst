@@ -17,3 +17,11 @@ test:
 	pytest
 
 build: load dbt validate
+
+.PHONY: simulate ingest
+
+simulate:
+	python scripts/simulate_batches.py
+
+ingest:
+	python -m ai_platform.ingestion.ingest_batch
