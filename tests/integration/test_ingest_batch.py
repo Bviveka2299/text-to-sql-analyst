@@ -1,4 +1,5 @@
 
+import datetime
 import duckdb
 import pytest
 
@@ -462,3 +463,60 @@ def test_batch_date_filter_processes_only_requested_date(tmp_path):
     assert log_count == 1
 
     con.close()
+
+
+def test_multiple_sources_and_dates_are_ingested_independently(tmp_path):
+    landing = tmp_path / "landing"
+
+    # Orders: two different dates
+    create_batch_file(
+        landing, "orders", "2026-12-20",
+        "data.csv", "order_id,order_status\no1,delivered\n"
+    )
+    create_batch_file(
+        landing, "orders", "2026-12-21",
+        "data.csv", "order_id,order_status\no2,shipped\n"
+    )
+
+    # Payments: one date shared with orders
+    create_batch_file(
+        landing, "order_payments", "2026-12-20",
+        "data.csv",
+        "order_id,payment_sequential,payment_type,"
+        "payment_installments,payment_value\n"
+        "o1,1,credit_card,1,100.0\n"
+    )
+
+    con = duckdb.connect(":memory:")
+    create_raw_tables(con)
+
+    try:
+        processed = ingest(con, landing)
+
+        assert processed == ["2026-12-20", "2026-12-21"]
+
+        orders_count = con.execute(
+            "SELECT count(*) FROM raw_orders"
+        ).fetchone()[0]
+
+        payments_count = con.execute(
+            "SELECT count(*) FROM raw_order_payments"
+        ).fetchone()[0]
+
+        assert orders_count == 2
+        assert payments_count == 1
+
+        log = con.execute("""
+            SELECT batch_date, source_table, rows_loaded
+            FROM ingestion_log
+            ORDER BY batch_date, source_table
+        """).fetchall()
+
+        assert log == [
+            (datetime.date(2026, 12, 20), "raw_order_payments", 1),
+            (datetime.date(2026, 12, 20), "raw_orders", 1),
+            (datetime.date(2026, 12, 21), "raw_orders", 1),
+        ]
+
+    finally:
+        con.close()
