@@ -520,3 +520,53 @@ def test_multiple_sources_and_dates_are_ingested_independently(tmp_path):
 
     finally:
         con.close()
+
+
+def test_invalid_payment_value_is_rolled_back_and_can_be_retried(tmp_path):
+    landing = tmp_path / "landing"
+    batch_date = "2026-12-22"
+
+    create_batch_file(
+        landing,
+        "order_payments",
+        batch_date,
+        "data.csv",
+        "order_id,payment_sequential,payment_type,payment_installments,payment_value\n"
+        "o1,1,credit_card,1,not-a-number\n",
+    )
+
+    con = duckdb.connect(":memory:")
+    create_raw_tables(con)
+
+    try:
+        with pytest.raises(duckdb.Error):
+            ingest(con, landing)
+
+        assert con.execute(
+            "SELECT count(*) FROM raw_order_payments"
+        ).fetchone()[0] == 0
+
+        assert con.execute(
+            "SELECT count(*) FROM ingestion_log"
+        ).fetchone()[0] == 0
+
+        # Correct the invalid payment value.
+        create_batch_file(
+            landing,
+            "order_payments",
+            batch_date,
+            "data.csv",
+            "order_id,payment_sequential,payment_type,payment_installments,payment_value\n"
+            "o1,1,credit_card,1,100.0\n",
+        )
+
+        processed = ingest(con, landing)
+
+        assert processed == [batch_date]
+
+        assert con.execute(
+            "SELECT count(*) FROM raw_order_payments"
+        ).fetchone()[0] == 1
+
+    finally:
+        con.close()
