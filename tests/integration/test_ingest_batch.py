@@ -427,3 +427,38 @@ def test_limit_processes_only_one_batch(tmp_path):
     assert log_count == 1
 
     con.close()
+
+def test_batch_date_filter_processes_only_requested_date(tmp_path):
+    landing = tmp_path / "landing"
+
+    create_batch_file(
+        landing, "orders", "2026-12-20",
+        "data.csv", "order_id,order_status\no1,delivered\n"
+    )
+    create_batch_file(
+        landing, "orders", "2026-12-21",
+        "data.csv", "order_id,order_status\no2,shipped\n"
+    )
+
+    con = duckdb.connect(":memory:")
+    create_raw_tables(con)
+
+    processed = ingest(
+        con, landing, batch_date="2026-12-20"
+    )
+
+    assert processed == ["2026-12-20"]
+
+    loaded_orders = con.execute(
+        "SELECT order_id FROM raw_orders"
+    ).fetchall()
+
+    assert loaded_orders == [("o1",)]
+
+    log_count = con.execute(
+        "SELECT count(*) FROM ingestion_log"
+    ).fetchone()[0]
+
+    assert log_count == 1
+
+    con.close()
