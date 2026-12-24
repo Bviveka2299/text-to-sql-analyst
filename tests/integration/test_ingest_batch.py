@@ -349,3 +349,48 @@ def test_header_only_csv_is_not_ingested_and_can_be_retried(tmp_path):
 
     finally:
         con.close()
+
+def test_multiple_csv_files_are_ingested_as_one_batch(tmp_path):
+    landing = tmp_path
+    batch_date = "2026-12-20"
+
+    create_batch_file(
+        landing,
+        "orders",
+        batch_date,
+        "data_0.csv",
+        "order_id,order_status\no1,delivered\n",
+    )
+
+    create_batch_file(
+        landing,
+        "orders",
+        batch_date,
+        "data_1.csv",
+        "order_id,order_status\no2,shipped\n",
+    )
+
+    con = duckdb.connect(":memory:")
+    create_raw_tables(con)
+
+    try:
+        processed = ingest(con, landing)
+
+        assert processed == [batch_date]
+
+        row_count = con.execute(
+            "SELECT count(*) FROM raw_orders"
+        ).fetchone()[0]
+
+        assert row_count == 2
+
+        logged_count = con.execute("""
+            SELECT rows_loaded
+            FROM ingestion_log
+            WHERE source_table = 'raw_orders'
+        """).fetchone()[0]
+
+        assert logged_count == 2
+
+    finally:
+        con.close()
