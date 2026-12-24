@@ -394,3 +394,36 @@ def test_multiple_csv_files_are_ingested_as_one_batch(tmp_path):
 
     finally:
         con.close()
+
+def test_limit_processes_only_one_batch(tmp_path):
+    landing = tmp_path / "landing"
+
+    create_batch_file(
+        landing, "orders", "2026-12-20",
+        "data.csv", "order_id,order_status\no1,delivered\n"
+    )
+    create_batch_file(
+        landing, "orders", "2026-12-21",
+        "data.csv", "order_id,order_status\no2,shipped\n"
+    )
+
+    con = duckdb.connect(":memory:")
+    create_raw_tables(con)
+
+    processed = ingest(con, landing, limit=1)
+
+    assert len(processed) == 1
+
+    loaded_count = con.execute(
+        "SELECT count(*) FROM raw_orders"
+    ).fetchone()[0]
+
+    assert loaded_count == 1
+
+    log_count = con.execute(
+        "SELECT count(*) FROM ingestion_log"
+    ).fetchone()[0]
+
+    assert log_count == 1
+
+    con.close()
