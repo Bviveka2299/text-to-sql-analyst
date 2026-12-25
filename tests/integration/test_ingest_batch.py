@@ -570,3 +570,71 @@ def test_invalid_payment_value_is_rolled_back_and_can_be_retried(tmp_path):
 
     finally:
         con.close()
+
+def test_multiple_csv_files_rollback_together_on_failure(tmp_path):
+    landing = tmp_path
+    batch_date = "2026-12-23"
+
+    # First CSV: valid data
+    create_batch_file(
+        landing,
+        "orders",
+        batch_date,
+        "data_0.csv",
+        "order_id,order_status\no1,delivered\n",
+    )
+
+    # Second CSV: unexpected column
+    create_batch_file(
+        landing,
+        "orders",
+        batch_date,
+        "data_1.csv",
+        "order_id,order_status\no2,invalid_status\n",
+        )
+
+    con = duckdb.connect(":memory:")
+
+    con.execute("""
+        CREATE TABLE raw_orders (
+        order_id VARCHAR,
+        order_status VARCHAR
+            CHECK (order_status IN ('delivered', 'shipped')),
+        _batch_id VARCHAR,
+        _ingested_at TIMESTAMP
+        )
+    """)
+
+    try:
+        with pytest.raises(duckdb.Error):
+            ingest(con, landing)
+
+        # Neither CSV file should have been committed.
+        assert con.execute(
+            "SELECT count(*) FROM raw_orders"
+        ).fetchone()[0] == 0
+
+        # No success log should exist.
+        assert con.execute(
+            "SELECT count(*) FROM ingestion_log"
+        ).fetchone()[0] == 0
+
+        # Correct the second CSV.
+        create_batch_file(
+            landing,
+            "orders",
+            batch_date,
+            "data_1.csv",
+            "order_id,order_status\no2,shipped\n",
+        )
+
+        processed = ingest(con, landing)
+
+        assert processed == [batch_date]
+
+        assert con.execute(
+            "SELECT count(*) FROM raw_orders"
+        ).fetchone()[0] == 2
+
+    finally:
+        con.close()
