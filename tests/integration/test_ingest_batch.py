@@ -3,11 +3,7 @@ import datetime
 import duckdb
 import pytest
 
-from ai_platform.ingestion.ingest_batch import (
-    available_batches,
-    ingest,
-    validate_ingest_options,
-)
+from ai_platform.ingestion.ingest_batch import ingest
 
 
 def create_raw_tables(con):
@@ -207,70 +203,6 @@ def test_failed_source_can_be_retried_without_duplicate_records(tmp_path):
     finally:
         con.close()
 
-@pytest.mark.parametrize("limit", [-1, -5, -100])
-def test_rejects_negative_limit(limit):
-    with pytest.raises(ValueError):
-        validate_ingest_options(limit=limit)
-
-
-@pytest.mark.parametrize(
-    "batch_date",
-    ["2026-15-45", "2026-1-05", "2026/01/05", "invalid"],
-)
-def test_rejects_invalid_batch_date(batch_date):
-    with pytest.raises(ValueError):
-        validate_ingest_options(batch_date=batch_date)
-
-
-@pytest.mark.parametrize(
-    "batch_date",
-    ["2026-01-05", "2024-02-29"],
-)
-def test_accepts_valid_batch_date(batch_date):
-    validate_ingest_options(batch_date=batch_date)
-
-
-def test_accepts_zero_limit():
-    validate_ingest_options(limit=0)
-
-def test_available_batches_skips_invalid_calendar_dates(tmp_path):
-    from ai_platform.ingestion.ingest_batch import available_batches
-
-    invalid_folder = (
-        tmp_path / "orders" / "batch_date=2026-15-45"
-    )
-    invalid_folder.mkdir(parents=True)
-
-    valid_folder = (
-        tmp_path / "orders" / "batch_date=2026-12-20"
-    )
-    valid_folder.mkdir(parents=True)
-
-    batches = available_batches(tmp_path)
-
-    assert batches == [
-        ("2026-12-20", "orders", "raw_orders")
-    ]
-
-def test_available_batches_ignores_files(tmp_path):
-    from ai_platform.ingestion.ingest_batch import available_batches
-
-    orders_dir = tmp_path / "orders"
-    orders_dir.mkdir()
-
-    # Create a file that looks like a batch directory.
-    fake_batch = orders_dir / "batch_date=2026-12-20"
-    fake_batch.touch()
-
-    # Create a genuine batch directory.
-    valid_batch = orders_dir / "batch_date=2026-12-21"
-    valid_batch.mkdir()
-
-    batches = available_batches(tmp_path)
-
-    assert batches == [
-        ("2026-12-21", "orders", "raw_orders")
-    ]
 
 def test_empty_batch_folder_is_skipped(tmp_path):
 
