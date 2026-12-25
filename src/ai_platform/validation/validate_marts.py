@@ -1,7 +1,7 @@
 import sys
 import duckdb
-import pandera as pa
-from pandera import Column, Check, DataFrameSchema
+import pandera.pandas as pa
+from pandera.pandas import Column, Check, DataFrameSchema
 
 STATUSES = ["delivered", "shipped", "canceled", "unavailable",
             "invoiced", "processing", "created", "approved"]
